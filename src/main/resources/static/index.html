@@ -1,0 +1,98 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>TripSplit</title>
+<style>
+:root{--p:#6c5ce7;--p2:#00b894;--bg:#f4f5fb;--tx:#2d3436}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:linear-gradient(135deg,#6c5ce7,#a29bfe);color:#fff;position:sticky;top:0;z-index:5}
+header b{font-size:18px}#net{font-size:12px;background:#fff3;padding:3px 10px;border-radius:20px;margin-right:8px}#net.off{background:#d63031}
+main{max-width:720px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 4px 14px #0001;animation:up .3s}
+.click{cursor:pointer;transition:.2s}.click:hover{transform:translateY(-3px)}
+@keyframes up{from{opacity:0;transform:translateY(8px)}}
+input,select{width:100%;padding:11px;margin:5px 0;border:1.5px solid #e2e4ef;border-radius:10px;font:inherit}
+input:focus,select:focus{outline:0;border-color:var(--p)}
+button{background:var(--p);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;cursor:pointer;margin-top:6px}
+button:hover{filter:brightness(1.1)}.mini{padding:4px 10px;font-size:13px;margin:0}.link{background:none;color:var(--p);padding:0}
+.hero{background:linear-gradient(135deg,#6c5ce7,#00b894);color:#fff;border-radius:16px;padding:16px;margin:10px 0}.hero h2{margin:0 0 6px}
+.tabs{display:flex;gap:6px;overflow:auto;padding-bottom:4px}.tabs button{background:#fff;color:var(--tx);box-shadow:0 2px 6px #0001;margin:0}.tabs .on{background:var(--p);color:#fff}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #f0f0f6}
+.row2{display:grid;grid-template-columns:80px 1fr 90px;gap:8px;align-items:center;padding:4px 0}
+.bar{background:#fff4;border-radius:8px;height:10px;overflow:hidden;margin:6px 0}.card .bar{background:#eceef7}.bar i{display:block;height:100%;background:var(--p2);border-radius:8px;transition:width .5s}.bar i.o{background:#fdcb6e}.bar i.r{background:#d63031}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.chips label{background:#f0f0fa;padding:5px 10px;border-radius:20px}.chips input{width:auto;margin-right:4px}
+.pos{color:#00b894}.neg{color:#d63031}.muted,small{color:#888}.hero small{color:#fff}.big{font-size:32px;font-weight:700;color:var(--p)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid{display:grid;gap:10px}
+.chat{min-height:180px;display:flex;flex-direction:column;gap:8px}.msg{padding:9px 13px;border-radius:14px;max-width:85%;white-space:pre-line}.bot{background:#eef;align-self:flex-start}.me{background:var(--p);color:#fff;align-self:flex-end}
+.ask{display:flex;gap:8px}
+#toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,90px);background:#2d3436;color:#fff;padding:10px 18px;border-radius:24px;transition:.3s;z-index:9}#toast.on{transform:translate(-50%,0)}
+#np{display:none;position:absolute;right:12px;top:54px;width:290px;background:#fff;color:var(--tx);border-radius:14px;box-shadow:0 8px 24px #0003;max-height:320px;overflow:auto}.n{padding:10px 14px;border-bottom:1px solid #f0f0f6}
+</style>
+<header><b>✈️ TripSplit</b><span><span id=net></span><button class=mini onclick=bell()>🔔</button></span><div id=np></div></header>
+<main id=app></main><div id=toast></div>
+<script>
+const $=s=>document.querySelector(s),app=h=>$('#app').innerHTML=h,CATS=['Food','Travel','Stay','Shopping','Other'],ICON={Food:'🍽️',Travel:'🚕',Stay:'🏨',Shopping:'🛍️',Other:'🧾'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),inr=n=>'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random();
+const api=async(p,o={})=>{const r=await fetch('/api'+p,{headers:{'Content-Type':'application/json'},...o});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
+const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b)});
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2600)};
+let me=JSON.parse(localStorage.me||'null'),trip=null,tab='exp',Q=JSON.parse(localStorage.q||'[]'),cand=[],chat=[{b:1,t:'Hi! Ask me about spending, who owes whom, or the budget 👋'}];
+const saveQ=()=>{localStorage.q=JSON.stringify(Q);pill()};
+function pill(){const n=$('#net');n.textContent=(navigator.onLine?'● Online':'● Offline')+(Q.length?' · '+Q.length+' queued':'');n.className=navigator.onLine?'':'off'}
+
+async function boot(){pill();
+ if(!me)return app(`<div class=card><h2>Welcome 👋</h2><p class=muted>Enter your name to start. No password needed.</p><input id=ln placeholder="Your name" onkeydown="if(event.key=='Enter')login()"><button onclick=login()>Continue</button></div>`);
+ const h=location.hash.slice(1);
+ if(h.length==6){try{const r=await post('/join',{code:h,user:me.id});history.replaceState(0,'','/');toast('Joined trip 🎉');return open_(r.id)}catch(e){toast('Invalid invite link')}}
+ sync();home()}
+async function login(){const n=$('#ln').value.trim();if(!n)return;me=await post('/login',{name:n});localStorage.me=JSON.stringify(me);boot()}
+
+async function home(){trip=null;const ts=await api('/trips?user='+me.id).catch(()=>[]);
+ app(`<h2>Hi ${esc(me.name)} 👋</h2><div class=grid>${ts.map(t=>`<div class="card click" onclick="open_(${t.id})"><b>✈️ ${esc(t.name)}</b><br><small>${t.days} days · budget ${t.budget?inr(t.budget):'not set'}</small></div>`).join('')||'<p class=muted>No trips yet. Create one or join with a code.</p>'}</div>
+ <div class=card><h3>New trip</h3><input id=tn placeholder="Trip name (e.g. Manali 2026)"><div class=two><input id=td type=number placeholder="Days"><input id=tb type=number placeholder="Budget limit ₹ (optional)"></div><button onclick=mk()>Create trip</button></div>
+ <div class=card><h3>Join with code</h3><input id=jc placeholder="6-letter code"><button onclick=jn()>Join</button></div>`)}
+async function mk(){const name=$('#tn').value.trim();if(!name)return toast('Enter a trip name');const r=await post('/trips',{name,days:$('#td').value,budget:$('#tb').value,user:me.id});open_(r.id)}
+async function jn(){try{const r=await post('/join',{code:$('#jc').value,user:me.id});open_(r.id)}catch(e){toast('Invalid code')}}
+async function open_(id){trip=await api('/trips/'+id);tab='exp';draw()}
+async function refresh(){trip=await api('/trips/'+trip.id).catch(()=>trip);draw()}
+function copyInvite(){const u=location.origin+'/#'+trip.code;navigator.clipboard?.writeText(u);toast('Invite link copied: '+u)}
+
+const bud=t=>{if(!t.budget)return`<small>Spent ${inr(t.spent)} · no budget limit set</small>`;const p=t.spent/t.budget*100;return`<div class=bar><i style="width:${Math.min(100,p)}%" class="${p>=100?'r':p>=80?'o':''}"></i></div><small>${inr(t.spent)} of ${inr(t.budget)} (${Math.round(p)}%)</small>`};
+function draw(){const t=trip;
+ app(`<button class=link onclick=home()>← All trips</button><div class=hero><h2>${esc(t.name)}</h2><div>Code <b>${t.code}</b> <button class=mini onclick=copyInvite()>Copy invite link</button></div>${bud(t)}</div>
+ <div class=tabs>${[['exp','💸 Expenses'],['bal','🤝 Settle'],['ins','📊 Insights'],['upi','📲 UPI'],['bot','🤖 Chat']].map(([k,n])=>`<button class="${tab==k?'on':''}" onclick="tab='${k}';draw()">${n}</button>`).join('')}</div>${TABS[tab]()}`)}
+const TABS={};
+TABS.exp=()=>{const t=trip,pend=Q.filter(x=>x.trip==t.id);
+ return`<div class=card><h3>Add expense</h3><input id=et placeholder="What was it for?"><div class=two><input id=ea type=number placeholder="Amount ₹"><select id=ec><option value="">Auto category</option>${CATS.map(c=>`<option>${c}</option>`).join('')}</select></div><select id=ep>${t.members.map(m=>`<option value=${m.id} ${m.id==me.id?'selected':''}>${esc(m.name)} paid</option>`).join('')}</select><small>Split equally between:</small><div class=chips>${t.members.map(m=>`<label><input type=checkbox class=es value=${m.id} checked>${esc(m.name)}</label>`).join('')}</div><button onclick=addEx()>Add expense</button></div>
+ <div class=card><h3>Expenses</h3>${pend.map(e=>`<div class=row><span>⏳ ${esc(e.title)} <small>waiting to sync</small></span><b>${inr(e.amount)}</b></div>`).join('')}${t.expenses.map(e=>`<div class=row><span>${ICON[e.category]||'🧾'} ${esc(e.title)}<br><small>${esc(e.payer)} paid · ${e.split.split(',').length} sharing · ${e.dt||''}</small></span><b>${inr(e.amount)}</b></div>`).join('')||(pend.length?'':'<p class=muted>No expenses yet</p>')}</div>`};
+async function addEx(){const e={title:$('#et').value.trim(),amount:+$('#ea').value,category:$('#ec').value,paidBy:+$('#ep').value,split:[...document.querySelectorAll('.es:checked')].map(x=>+x.value),date:new Date().toISOString().slice(0,10),uuid:uid(),trip:trip.id};
+ if(!e.title||!(e.amount>0)||!e.split.length)return toast('Fill title, amount and who shares it');await send(e);await refresh()}
+async function send(e){try{const r=await post('/trips/'+e.trip+'/expenses',e);toast(r.dup?'Already added':'Expense added ✓')}catch(x){if(x instanceof TypeError){Q.push(e);saveQ();toast('Offline: saved, will sync automatically')}else toast('Could not add expense')}}
+async function sync(){if(!Q.length||!navigator.onLine)return;const rest=[];for(const e of Q){try{await post('/trips/'+e.trip+'/expenses',e)}catch(x){if(x instanceof TypeError)rest.push(e)}}
+ const n=Q.length-rest.length;Q=rest;saveQ();if(n){toast(n+' offline entr'+(n>1?'ies':'y')+' synced ✓');if(trip)refresh()}}
+addEventListener('online',()=>{pill();sync()});addEventListener('offline',pill);
+
+TABS.bal=()=>{const t=trip,nm=i=>esc(t.members.find(m=>m.id==i)?.name||'?');
+ return`<div class=card><h3>Who pays whom</h3>${t.plan.map(p=>`<div class=row><span>${nm(p.from)} → ${nm(p.to)}</span><b>${inr(p.amount)}</b><button class=mini onclick="settle(${p.from},${p.to},${p.amount})">Mark paid</button></div>`).join('')||'<p class=muted>All settled 🎉</p>'}</div>
+ <div class=card><h3>Balances</h3>${t.members.map(m=>{const v=t.bal[m.id]||0;return`<div class=row><span>${esc(m.name)}</span><b class="${v>=0?'pos':'neg'}">${v>=0?'gets ':'owes '}${inr(Math.abs(v))}</b></div>`}).join('')}</div>
+ <div class=card><h3>⏰ Reminders</h3><select id=tone><option value=polite>Polite</option><option value=funny>Funny</option><option value=formal>Formal</option></select><button onclick=remind()>Send reminders to people who owe</button><div id=rm></div></div>
+ <div class=card><h3>Settle-up history</h3>${t.settlements.map(s=>`<div class=row><span>${nm(s.frm)} paid ${nm(s.tto)}</span><b>${inr(s.amount)}</b></div>`).join('')||'<p class=muted>Nothing yet</p>'}</div>`};
+async function settle(f,t,a){await post('/trips/'+trip.id+'/settle',{from:f,to:t,amount:a});toast('Marked as paid ✓');refresh()}
+async function remind(){const r=await post('/trips/'+trip.id+'/remind',{tone:$('#tone').value});$('#rm').innerHTML=r.messages.map(m=>`<div class=n>${esc(m)}</div>`).join('')||'<p class=muted>Nobody owes anything 🎉</p>';toast('Reminders sent')}
+
+TABS.ins=()=>{const t=trip,mx=Math.max(1,...Object.values(t.cats));
+ return`<div class=card><h3>🔮 Budget prediction</h3><div class=big>${inr(t.predicted)}</div><small>${t.basis}</small>${t.budget?`<p>${t.predicted>t.budget?`⚠️ Likely to exceed your limit by ${inr(t.predicted-t.budget)}`:'✅ Likely to stay within your limit'}</p>`:''}</div>
+ <div class=card><h3>Spending by category</h3>${Object.entries(t.cats).map(([k,v])=>`<div class=row2><span>${ICON[k]||''} ${k}</span><div class=bar><i style="width:${v/mx*100}%"></i></div><b>${inr(v)}</b></div>`).join('')||'<p class=muted>No expenses yet</p>'}</div>`};
+
+TABS.upi=()=>`<div class=card><h3>Import UPI payments</h3><small>CSV columns: date (YYYY-MM-DD), merchant, amount</small><div class=two><input type=date id=uf><input type=date id=ut></div><input type=file id=uc accept=.csv><button onclick=upi()>Find group payments</button></div>
+ ${cand.length?`<div class=card><h3>Detected payments</h3><small>Ticked = looks like a group expense</small>${cand.map((c,i)=>`<label class=row><span><input type=checkbox style="width:auto" class=uk value=${i} ${c.group?'checked':''}> ${esc(c.title)}<br><small>${c.date} · ${c.category}</small></span><b>${inr(c.amount)}</b></label>`).join('')}<button onclick=addUpi()>Add selected (split equally)</button></div>`:''}`;
+async function upi(){const f=$('#uc').files[0];if(!f||!$('#uf').value||!$('#ut').value)return toast('Pick both dates and a CSV file');
+ cand=await api('/trips/'+trip.id+'/upi?from='+$('#uf').value+'&to='+$('#ut').value,{method:'POST',headers:{'Content-Type':'text/plain'},body:await f.text()});if(!cand.length)toast('No payments found in that window');draw()}
+async function addUpi(){const ids=trip.members.map(m=>m.id);for(const i of [...document.querySelectorAll('.uk:checked')].map(x=>+x.value)){const c=cand[i];await send({title:c.title,amount:c.amount,category:c.category,paidBy:me.id,split:ids,date:c.date,uuid:uid(),trip:trip.id})}cand=[];tab='exp';refresh()}
+
+TABS.bot=()=>`<div class="card chat">${chat.map(m=>`<div class="msg ${m.b?'bot':'me'}">${esc(m.t)}</div>`).join('')}</div><div class=chips>${['Who owes whom?','How much did we spend?','Budget left?','Predict budget'].map(q=>`<button class=mini onclick="ask('${q}')">${q}</button>`).join('')}</div><div class=ask><input id=cq placeholder="Ask about this trip..." onkeydown="if(event.key=='Enter')ask()"><button onclick=ask()>Send</button></div>`;
+async function ask(q){q=q||$('#cq').value.trim();if(!q)return;chat.push({t:q});const r=await post('/trips/'+trip.id+'/chat',{q}).catch(()=>({a:'I need an internet connection to answer.'}));chat.push({b:1,t:r.a});draw()}
+
+async function bell(){const p=$('#np');if(p.style.display=='block'){p.style.display='none';return}if(!me)return;
+ const n=await api('/notifications?user='+me.id).catch(()=>[]);p.innerHTML=n.map(x=>`<div class=n>${esc(x.msg)}</div>`).join('')||'<div class=n>No notifications yet</div>';p.style.display='block'}
+boot();
+</script>
+</html>
