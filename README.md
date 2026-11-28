@@ -51,16 +51,6 @@ The database is created automatically in a `data/` folder.
 5. In the **UPI** tab, upload `sample-upi.csv` and choose the dates 2026-11-20 to 2026-11-23.
 6. To test offline mode, open the browser dev tools (F12), set the Network tab to **Offline**, add an expense, then go back **Online**.
 
-## 📸 Screenshots
-
-_Add your screenshots here, for example:_
-
-```
-![Home](screenshots/home.png)
-![Expenses](screenshots/expenses.png)
-![Insights](screenshots/insights.png)
-```
-
 ## 🧠 How It Works
 
 - **Debt simplification:** Every expense updates a balance for each member. The largest debtor is matched with the largest creditor repeatedly, which keeps the number of payments small.
